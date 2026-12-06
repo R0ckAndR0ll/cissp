@@ -124,7 +124,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-
 const DOM={1:"Seguridad y riesgo",2:"Seguridad de activos",3:"Arquitectura e ingeniería",4:"Redes y comunicaciones",5:"Identidad y acceso (IAM)",6:"Evaluación y pruebas",7:"Operaciones de seguridad",8:"Desarrollo de software"};
 const WEIGHT={1:16,2:10,3:13,4:13,5:13,6:12,7:13,8:10};
 const KEY="cisspPocket.v1";
-let BANK=[],CARDS=[];
+let BANK=[],CARDS=[],CHAPS={};
 let S=load();
 let view={name:"home"};
 
@@ -196,8 +196,18 @@ function home(){
     <button class="ghost" id="cardsBtn"><strong>Tarjetas</strong><span>${CARDS.length} fórmulas y conceptos</span></button>
   </div>
   <button class="ghost" id="exam"><strong>Mini simulacro · 25 preguntas</strong><span>Sin pistas hasta el final, como en el examen real</span></button>
+  ${refuerzo()}
   <div><div class="eyebrow" style="margin-bottom:8px">Practicar por dominio · 10 preguntas</div><div class="domains">${doms}</div></div>
   <p class="note">Tu progreso se guarda solo en este navegador. Si cambias de celular o borras los datos del navegador, empieza de cero.</p>`;
+}
+
+function refuerzo(){
+  const caps=[...new Set(BANK.filter(q=>q.c).map(q=>q.c))].sort((a,b)=>b-a);
+  if(!caps.length)return "";
+  const rows=caps.map(c=>{const qs=BANK.filter(q=>q.c==c);let ok=0,t=0;qs.forEach(q=>{const s=S.stats[q.id];if(s){ok+=s.c;t+=s.c+s.w;}});
+    const p=t?Math.round(ok/t*100):null;const cls=p===null?"":p<60?"low":p<80?"mid":"";
+    return `<button class="dom" data-cap="${c}"><span class="n">C${c}</span><span class="t"><div>${esc(CHAPS[c]||"Capítulo "+c)}</div><div class="bar"><i class="${cls}" style="width:${p===null?0:p}%"></i></div></span><span class="p">${p===null?qs.length+" preg.":p+"%"}</span></button>`;}).join("");
+  return `<div><div class="eyebrow" style="margin-bottom:8px">Refuerzo de tus últimos capítulos</div><div class="domains">${rows}</div></div>`;
 }
 
 function quiz(){
@@ -265,6 +275,7 @@ function bind(){
     $("exam").onclick=()=>start(pickWeighted(BANK,25),{exam:true,label:"Mini simulacro"});
     $("cardsBtn").onclick=()=>{view={name:"cards",f:"all",list:shuffle(CARDS),i:0,flip:false};render();};
     $("examDate").onchange=e=>{if(e.target.value){S.exam=e.target.value;save();render();}};
+    document.querySelectorAll("[data-cap]").forEach(b=>b.onclick=()=>{const c=b.dataset.cap;const qs=BANK.filter(q=>q.c==c);start(pickWeighted(qs,Math.min(12,qs.length)),{label:"Refuerzo Cap. "+c});});
     document.querySelectorAll("[data-dom]").forEach(b=>b.onclick=()=>{const d=b.dataset.dom;start(pickWeighted(BANK.filter(q=>q.d==d),10),{label:"D"+d+" "+DOM[d]});});
   }
   if(view.name==="quiz"){
@@ -295,7 +306,7 @@ function bind(){
 function next(){if(view.i<view.items.length-1){view.i++;view.sel=[];view.done=false;render();window.scrollTo(0,0);}else finish();}
 function finish(){view={name:"results",results:view.results,label:view.label};render();window.scrollTo(0,0);}
 
-fetch("preguntas.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(d=>{BANK=d.questions;CARDS=d.cards;render();})
+fetch("preguntas.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(d=>{BANK=d.questions;CARDS=d.cards;CHAPS=d.chapters||{};render();})
   .catch(()=>{document.getElementById("app").innerHTML='<div class="empty">No se pudieron cargar las preguntas. Revisa tu conexión y recarga la página.</div>';});
 </script>
 <script>try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js')}catch(e){}</script>
