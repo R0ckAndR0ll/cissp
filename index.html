@@ -111,6 +111,31 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-
 .toolbar{display:flex;gap:6px;flex-wrap:wrap}
 .toolbar button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:.82rem}
 .toolbar button.on{background:var(--teal);color:var(--surface);border-color:var(--teal)}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tile b{display:block;font-family:var(--f-mono);font-size:1.5rem;line-height:1.2}
+.tile span{font-size:.78rem;color:var(--muted)}
+.tile small{display:block;font-size:.76rem;margin-top:2px}
+.up{color:var(--ok)} .down{color:var(--bad)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.panel h2{font-size:1rem}
+.fig{position:relative;height:170px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.days{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;align-items:end;height:80px}
+.days i{display:block;background:var(--teal);border-radius:3px 3px 0 0;min-height:2px}
+.days i.zero{background:var(--line)}
+.dlab{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted)}
+.rowx{display:grid;grid-template-columns:34px minmax(0,1fr) 54px 34px;gap:8px;align-items:center;font-size:.88rem}
+.rowx .n{font-family:var(--f-mono);font-size:.78rem;color:var(--muted)}
+.rowx .p{font-family:var(--f-mono);text-align:right}
+.rowx .tr{text-align:right;font-size:.8rem}
+.weak{display:flex;flex-direction:column;gap:8px}
+.weak div{border-left:3px solid var(--bad);padding:4px 0 4px 10px;font-size:.88rem}
+.weak b{color:var(--amber)}
+.reco{background:var(--amber-soft);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.sess{display:flex;flex-direction:column;gap:4px;font-size:.85rem}
+.sess div{display:grid;grid-template-columns:68px minmax(0,1fr) 48px;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.sess .p{font-family:var(--f-mono);text-align:right}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -124,12 +149,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-
 const DOM={1:"Seguridad y riesgo",2:"Seguridad de activos",3:"Arquitectura e ingeniería",4:"Redes y comunicaciones",5:"Identidad y acceso (IAM)",6:"Evaluación y pruebas",7:"Operaciones de seguridad",8:"Desarrollo de software"};
 const WEIGHT={1:16,2:10,3:13,4:13,5:13,6:12,7:13,8:10};
 const KEY="cisspPocket.v1";
-let BANK=[],CARDS=[],CHAPS={};
+let BANK=[],CARDS=[],CHAPS={},BOOK={},BOOKN={};
 let S=load();
 let view={name:"home"};
 
 function load(){
-  const def={stats:{},days:[],exam:"2027-02-12"};
+  const def={stats:{},days:[],exam:"2027-02-12",sessions:[]};
   try{const raw=localStorage.getItem(KEY);if(!raw)return def;const o=JSON.parse(raw);return Object.assign(def,o);}catch(e){return def;}
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
@@ -159,7 +184,7 @@ function prepare(q){const idx=shuffle([0,1,2,3]);const ans=Array.isArray(q.a)?q.
 
 function start(list,opts={}){
   if(!list.length)return;
-  view={name:"quiz",items:list.map(prepare),i:0,sel:[],done:false,results:[],exam:!!opts.exam,label:opts.label||"Ronda"};
+  view={name:"quiz",items:list.map(prepare),i:0,sel:[],done:false,results:[],exam:!!opts.exam,label:opts.label||"Ronda",t0:Date.now()};
   render();window.scrollTo(0,0);
 }
 function record(q,ok){
@@ -172,6 +197,7 @@ function render(){const app=document.getElementById("app");
   else if(view.name==="quiz")app.innerHTML=quiz();
   else if(view.name==="results")app.innerHTML=results();
   else if(view.name==="cards")app.innerHTML=cards();
+  else if(view.name==="stats"){app.innerHTML=stats();drawTrend();}
   bind();}
 
 function home(){
@@ -195,6 +221,7 @@ function home(){
     <button class="ghost ${w?"warn":""}" id="wrong" ${w?"":"disabled"}><strong>Repasar errores</strong><span>${w?w+" pendientes":"Sin errores pendientes"}</span></button>
     <button class="ghost" id="cardsBtn"><strong>Tarjetas</strong><span>${CARDS.length} fórmulas y conceptos</span></button>
   </div>
+  <button class="ghost" id="statsBtn"><strong>Mi progreso</strong><span>${(S.sessions||[]).length?(S.sessions.length+" rondas · tendencia, dominios y temas débiles"):"Estadísticas de tus prácticas"}</span></button>
   <button class="ghost" id="exam"><strong>Mini simulacro · 25 preguntas</strong><span>Sin pistas hasta el final, como en el examen real</span></button>
   ${refuerzo()}
   <div><div class="eyebrow" style="margin-bottom:8px">Practicar por dominio · 10 preguntas</div><div class="domains">${doms}</div></div>
@@ -248,11 +275,63 @@ function results(){
   return `
   <div class="eyebrow">${esc(view.label)} terminada</div>
   <div class="score ${cls}"><b>${p}%</b><span>${c} de ${r.length} correctas</span></div>
-  <p style="margin:0">${msg}</p>
+  <p style="margin:0">${msg}${avgLine(p)}</p>
   <div class="domains">${domRows}</div>
   ${wrong.length?`<h2>Errores de esta ronda</h2><div class="review">${rev}</div><button class="btn" id="redo">Repetir solo estos errores</button>`:""}
+  <button class="btn alt" id="toStats">Ver mi progreso</button>
   <button class="btn alt" id="home">Volver al inicio</button>`;
 }
+function avgLine(p){const ss=(S.sessions||[]).slice(0,-1);if(!ss.length)return "";const c=ss.reduce((a,b)=>a+b.c,0),n=ss.reduce((a,b)=>a+b.n,0);const avg=Math.round(c/n*100);const dlt=p-avg;
+  return ` Tu promedio era ${avg}% <span class="${dlt>=0?"up":"down"}">(${dlt>=0?"+":""}${dlt} pts)</span>.`;}
+
+function fmtMin(ms){const m=Math.round(ms/60000);return m<60?m+" min":(Math.floor(m/60)+" h "+(m%60)+" min");}
+function dayKey(t){const d=new Date(t);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function stats(){
+  const ss=S.sessions||[];const t=totals();
+  const head=`<div class="qhead"><span class="eyebrow">Mi progreso</span><button class="x" id="quit">Volver</button></div><h1>Tus estadísticas</h1>`;
+  const book=Object.keys(BOOK).sort((a,b)=>a-b).map(c=>{const [ok,n]=BOOK[c];const p=Math.round(ok/n*100);const cls=p<60?"low":p<80?"mid":"";
+    return `<div class="rowx"><span class="n">C${c}</span><span><div>${esc(BOOKN[c]||"Capítulo "+c)}</div><div class="bar"><i class="${cls}" style="width:${p}%"></i></div></span><span class="p">${ok}/${n}</span><span class="tr">${p}%</span></div>`;}).join("");
+  const bookPanel=book?`<div class="panel"><h2>Libro Sybex (Wiley) · por capítulo</h2>${book}<p class="note">Meta: 80% (16 de 20) por capítulo.</p></div>`:"";
+  if(!ss.length&&!t.t)return head+`<div class="panel"><h2>Aún no hay rondas registradas</h2><p class="note">Haz una ronda rápida y aquí verás tu tendencia, tu precisión por dominio y los temas que más fallas.</p><button class="btn" id="goQuick">Hacer una ronda rápida</button></div>`+bookPanel;
+  const nAns=ss.reduce((a,b)=>a+b.n,0),cAns=ss.reduce((a,b)=>a+b.c,0),time=ss.reduce((a,b)=>a+(b.ms||0),0);
+  const last5=ss.slice(-5),prev5=ss.slice(-10,-5);
+  const pc=a=>{const n=a.reduce((x,y)=>x+y.n,0);return n?Math.round(a.reduce((x,y)=>x+y.c,0)/n*100):null;};
+  const r5=pc(last5),p5=pc(prev5),dl=(r5!==null&&p5!==null)?r5-p5:null;
+  // readiness: weighted by exam domain weights over domains with data
+  let wsum=0,acc=0,cov=0;Object.keys(DOM).forEach(d=>{const s=domStats(d);if(s.t>=3){acc+=s.p*WEIGHT[d];wsum+=WEIGHT[d];cov++;}});
+  const ready=wsum?Math.round(acc/wsum*100):null;
+  const tiles=`<div class="tiles">
+    <div class="tile"><b>${r5===null?"—":r5+"%"}</b><span>últimas 5 rondas</span>${dl===null?"":`<small class="${dl>=0?"up":"down"}">${dl>=0?"▲ +":"▼ "}${dl} pts vs las 5 anteriores</small>`}</div>
+    <div class="tile"><b>${ready===null?"—":ready+"%"}</b><span>preparación estimada</span><small>${cov} de 8 dominios con datos · meta 80%</small></div>
+    <div class="tile"><b>${t.t||nAns}</b><span>respuestas totales</span><small>${t.t?Math.round(t.c/t.t*100):0}% correctas</small></div>
+    <div class="tile"><b>${fmtMin(time)}</b><span>tiempo practicando</span><small>${ss.length} rondas · racha ${streak()} días</small></div></div>`;
+  const trend=ss.length>=2?`<div class="panel"><h2>Tendencia por ronda</h2><div class="fig" id="trend"></div><p class="note">Cada punto es una ronda; la línea punteada es la meta de 80%.</p></div>`:"";
+  // days
+  const now=new Date();const arr=[];for(let i=13;i>=0;i--){const d=new Date(now);d.setDate(d.getDate()-i);const k=dayKey(d);const n=ss.filter(x=>dayKey(x.t)===k).reduce((a,b)=>a+b.n,0);arr.push(n);}
+  const mx=Math.max(1,...arr);
+  const days=`<div class="panel"><h2>Preguntas por día · últimos 14 días</h2><div class="days">${arr.map(n=>`<i class="${n?"":"zero"}" style="height:${Math.max(3,n/mx*100)}%" title="${n} preguntas"></i>`).join("")}</div><div class="dlab"><span>hace 13 días</span><span>hoy</span></div><p class="note">${arr.filter(n=>n).length} de 14 días con práctica · ${arr.reduce((a,b)=>a+b,0)} preguntas.</p></div>`;
+  // domains with trend
+  const domTrend=d=>{const with_=ss.filter(x=>x.doms&&x.doms[d]);const r=with_.slice(-3),o=with_.slice(-6,-3);const f=a=>{const n=a.reduce((x,y)=>x+y.doms[d][1],0);return n?a.reduce((x,y)=>x+y.doms[d][0],0)/n:null;};const a=f(r),b=f(o);if(a===null||b===null)return "";const k=Math.round((a-b)*100);return k>4?`<span class="up">▲${k}</span>`:k<-4?`<span class="down">▼${-k}</span>`:"=";};
+  const doms=Object.keys(DOM).map(d=>{const s=domStats(d);const p=s.p===null?null:Math.round(s.p*100);const cls=p===null?"":p<60?"low":p<80?"mid":"";
+    return `<button class="rowx dom" data-dom="${d}" style="grid-template-columns:34px minmax(0,1fr) 54px 34px"><span class="n">D${d}</span><span class="t"><div>${DOM[d]}</div><div class="bar"><i class="${cls}" style="width:${p||0}%"></i></div></span><span class="p">${p===null?"—":p+"%"}</span><span class="tr">${domTrend(d)}</span></button>`;}).join("");
+  // weakest topics
+  const weak=BANK.filter(q=>{const s=S.stats[q.id];return s&&s.w>0&&(s.last===0||s.w>=s.c);}).sort((a,b)=>{const A=S.stats[a.id],B=S.stats[b.id];return (B.w-B.c)-(A.w-A.c)||B.w-A.w;}).slice(0,6);
+  const weakP=weak.length?`<div class="panel"><h2>Temas que más fallas</h2><div class="weak">${weak.map(q=>`<div><span class="chip">D${q.d}${q.c?" · Cap. "+q.c:""}</span><br>${esc(q.r)}<br><span class="note">Fallada ${S.stats[q.id].w} ${S.stats[q.id].w===1?"vez":"veces"} · acertada ${S.stats[q.id].c}</span></div>`).join("")}</div><button class="btn" id="goWeak">Practicar estos temas</button></div>`:"";
+  // recommendation
+  let worst=null;Object.keys(DOM).forEach(d=>{const s=domStats(d);if(s.t>=3&&(worst===null||s.p<domStats(worst).p))worst=d;});
+  const untouched=Object.keys(DOM).filter(d=>domStats(d).t<3);
+  const reco=`<div class="reco"><b>Qué entrenar ahora</b><span>${worst?`Tu dominio más bajo es <b>D${worst} ${DOM[worst]}</b> (${Math.round(domStats(worst).p*100)}%).`:""} ${untouched.length?`Te faltan datos en ${untouched.map(d=>"D"+d).join(", ")}.`:""}</span>${worst?`<button class="btn" data-dom="${worst}">Practicar D${worst} · 10 preguntas</button>`:""}</div>`;
+  const sess=ss.slice(-8).reverse().map(x=>{const d=new Date(x.t);const p=Math.round(x.c/x.n*100);return `<div><span class="note">${d.getDate()}/${d.getMonth()+1} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}</span><span>${esc(x.l)} · ${x.c}/${x.n}</span><span class="p ${p>=80?"up":p<60?"down":""}">${p}%</span></div>`;}).join("");
+  return head+tiles+reco+trend+`<div class="panel"><h2>Precisión por dominio (app)</h2>${doms}<p class="note">▲▼ compara tus últimas 3 rondas de ese dominio con las 3 anteriores.</p></div>`+weakP+days+bookPanel+(sess?`<div class="panel"><h2>Rondas recientes</h2><div class="sess">${sess}</div></div>`:"");
+}
+function drawTrend(){const el=document.getElementById("trend");if(!el)return;const ss=(S.sessions||[]).slice(-20);
+  const draw=()=>{const W=el.clientWidth,H=el.clientHeight;if(!W)return;const L=30,R=10,T=10,B=22;const x=i=>L+(ss.length===1?0:i*(W-L-R)/(ss.length-1)),y=v=>T+(1-v/100)*(H-T-B);
+    const pts=ss.map((s,i)=>[x(i),y(s.c/s.n*100)]);
+    const grid=[0,50,80,100].map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" ${v===80?'stroke-dasharray="4 4" stroke="var(--amber)"':''}/><text x="${L-6}" y="${y(v)+4}" font-size="10" text-anchor="end" fill="var(--muted)">${v}</text>`).join("");
+    const path=pts.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" ");
+    const area=path+` L${pts[pts.length-1][0]} ${y(0)} L${pts[0][0]} ${y(0)} Z`;
+    el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Porcentaje de aciertos por ronda">${grid}<path d="${area}" fill="var(--teal)" opacity=".12"/><path d="${path}" fill="none" stroke="var(--teal)" stroke-width="2.5"/>${pts.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="${i===pts.length-1?5:3}" fill="var(--teal)"/>`).join("")}<text x="${L}" y="${H-6}" font-size="10" fill="var(--muted)">hace ${ss.length} rondas</text><text x="${W-R}" y="${H-6}" font-size="10" text-anchor="end" fill="var(--muted)">última</text></svg>`;};
+  draw();try{if(window._ro)window._ro.disconnect();window._ro=new ResizeObserver(draw);window._ro.observe(el);}catch(e){}}
 
 function cards(){
   const list=view.list,c=list[view.i];
@@ -272,6 +351,7 @@ function bind(){
   if(view.name==="home"){
     $("quick").onclick=()=>start(pickWeighted(BANK,10),{label:"Ronda rápida"});
     if($("wrong"))$("wrong").onclick=()=>{const ids=wrongIds();start(shuffle(BANK.filter(q=>ids.includes(q.id))).slice(0,15),{label:"Repaso de errores"});};
+    $("statsBtn").onclick=()=>{view={name:"stats"};render();window.scrollTo(0,0);};
     $("exam").onclick=()=>start(pickWeighted(BANK,25),{exam:true,label:"Mini simulacro"});
     $("cardsBtn").onclick=()=>{view={name:"cards",f:"all",list:shuffle(CARDS),i:0,flip:false};render();};
     $("examDate").onchange=e=>{if(e.target.value){S.exam=e.target.value;save();render();}};
@@ -293,7 +373,14 @@ function bind(){
   }
   if(view.name==="results"){
     $("home").onclick=()=>{view={name:"home"};render();window.scrollTo(0,0);};
+    $("toStats").onclick=()=>{view={name:"stats"};render();window.scrollTo(0,0);};
     if($("redo"))$("redo").onclick=()=>start(view.results.filter(x=>!x.ok).map(x=>x.it.q),{label:"Repaso de errores"});
+  }
+  if(view.name==="stats"){
+    $("quit").onclick=()=>{view={name:"home"};render();window.scrollTo(0,0);};
+    if($("goQuick"))$("goQuick").onclick=()=>start(pickWeighted(BANK,10),{label:"Ronda rápida"});
+    if($("goWeak"))$("goWeak").onclick=()=>{const qs=BANK.filter(q=>{const s=S.stats[q.id];return s&&s.w>0&&(s.last===0||s.w>=s.c);});start(shuffle(qs).slice(0,12),{label:"Temas débiles"});};
+    document.querySelectorAll("[data-dom]").forEach(b=>b.onclick=()=>{const d=b.dataset.dom;start(pickWeighted(BANK.filter(q=>q.d==d),10),{label:"D"+d+" "+DOM[d]});});
   }
   if(view.name==="cards"){
     $("quit").onclick=()=>{view={name:"home"};render();};
@@ -304,9 +391,13 @@ function bind(){
   }
 }
 function next(){if(view.i<view.items.length-1){view.i++;view.sel=[];view.done=false;render();window.scrollTo(0,0);}else finish();}
-function finish(){view={name:"results",results:view.results,label:view.label};render();window.scrollTo(0,0);}
+function finish(){
+  if(view.results.length){const doms={};view.results.forEach(x=>{const d=x.it.q.d;doms[d]=doms[d]||[0,0];doms[d][1]++;if(x.ok)doms[d][0]++;});
+    S.sessions=(S.sessions||[]);S.sessions.push({t:Date.now(),l:view.label,n:view.results.length,c:view.results.filter(x=>x.ok).length,ms:Math.min(Date.now()-view.t0,3*3600e3),doms});
+    if(S.sessions.length>300)S.sessions=S.sessions.slice(-300);save();}
+  view={name:"results",results:view.results,label:view.label};render();window.scrollTo(0,0);}
 
-fetch("preguntas.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(d=>{BANK=d.questions;CARDS=d.cards;CHAPS=d.chapters||{};render();})
+fetch("preguntas.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(d=>{BANK=d.questions;CARDS=d.cards;CHAPS=d.chapters||{};BOOK=d.book||{};BOOKN=d.bookNames||{};render();})
   .catch(()=>{document.getElementById("app").innerHTML='<div class="empty">No se pudieron cargar las preguntas. Revisa tu conexión y recarga la página.</div>';});
 </script>
 <script>try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js')}catch(e){}</script>
